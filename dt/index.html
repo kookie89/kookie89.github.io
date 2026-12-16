@@ -5,22 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
-  <title>교통 CCTV</title>
+  <title>안전운전</title>
   <style>
     * { box-sizing:border-box; }
     body { margin:0; background:#000000; color:#e5e5ea; font-family:sans-serif; }
-    main { max-width:1600px; margin:auto; padding:12px; }
-    h1 { font-size:1.3rem; }
+    main { max-width:1600px; margin:auto; padding:0 12px 12px; }
+    header { position:sticky; top:0; z-index:10; background:#000000; padding:8px 0; }
+    h1 { font-size:1.3rem; margin:0 0 8px; text-align:center; }
+    #weather { font-size:.9rem; text-align:center; margin:4px 0 12px; line-height:1.7; }
     h2 { font-size:.85rem; font-weight:normal; margin:0 0 4px; color:#aeaeb2; }
     a { color:#6ea8fe; }
-    nav { display:flex; gap:8px; max-width:640px; margin:0 auto 12px; }
-    button { flex:1; padding:12px; border:0; border-radius:8px; font-size:1rem;
+    nav { display:flex; gap:8px; max-width:640px; margin:0 auto; }
+    button { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem;
              background:#1c1c1e; color:#8e8e93; }
-    button.on { background:#1d4ed8; color:#ffffff; }
+    button.on { background:#facc15; color:#000000; font-weight:bold; }
     .road { display:grid; grid-template-columns:36px minmax(0,1fr);
             border:1px solid #2c2c2e; margin-top:-1px; }
     .road-name { background:#1c1c1e; border-right:1px solid #2c2c2e; }
-    .road-name div { position:sticky; top:calc(50vh - 5em); padding:8px 0;
+    .road-name div { position:sticky; top:max(120px, calc(50vh - 5em)); padding:8px 0;
                      display:flex; flex-direction:column; align-items:center;
                      line-height:1.5; font-weight:bold; }
     .cams { display:grid; gap:8px; padding:6px;
@@ -32,15 +34,18 @@
 </head>
 <body>
 <main>
-  <h1>교통 CCTV</h1>
-  <nav><button data-route="go">출근</button><button data-route="back">퇴근</button></nav>
+  <header>
+    <h1>🚗 안전운전 🚦</h1>
+    <nav><button data-route="go">출근</button><button data-route="back">퇴근</button></nav>
+  </header>
+  <div id="weather">날씨 불러오는 중...</div>
   <div id="list"></div>
-  <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a>, <a href="https://www.its.go.kr">국가교통정보센터</a></small></p>
+  <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a>, <a href="https://www.its.go.kr">국가교통정보센터</a> · 날씨: <a href="https://open-meteo.com">Open-Meteo</a></small></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <script>
   // 카메라를 추가하려면 아래 목록에 한 줄씩 넣습니다.
-  const routes = { go: [
+  const goCameras = [
     { name: "도로교통연구원사거리 (동)",
       url: "https://its-cctv2.hscity.go.kr:9445/play/hls/SCTV0190-4/index.m3u8" },
     { name: "도로교통연구원사거리 (남)",
@@ -50,7 +55,9 @@
     { name: "신리IC사거리 (동)",
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-4/index.m3u8" }
   , { name: "경부고속도로 진위천교 ~ 안성JC", its: true }
-  ], back: [] };
+  ];
+  // 퇴근은 출근의 역순
+  const routes = { go: goCameras, back: [...goCameras].reverse() };
 
   const KEY = "itsApiKey";
   // 주소 끝의 #key=... 는 서버(GitHub)로 전송되지 않습니다.
@@ -146,25 +153,57 @@
     const cams = routes[route];
     if (!cams.length) { list.textContent = "아직 등록된 카메라가 없습니다."; return; }
 
-    const local = addRoad("동탄순환대로");
-    cams.filter(c => !c.its).forEach(c => addCamera(local, c.name, c.url));
+    const addLocal = () => {
+      const box = addRoad("동탄순환대로");
+      cams.filter(c => !c.its).forEach(c => addCamera(box, c.name, c.url));
+    };
+    const addHighway = () => {
+      const box = addRoad("경부고속도로");
+      const msg = el("p");
+      box.append(msg);
+      if (!getKey()) {
+        msg.textContent = "주소 끝에 #key=인증키 를 붙여 열면 고속도로 영상이 나옵니다.";
+        return;
+      }
+      msg.textContent = "불러오는 중...";
+      findItsCameras()
+        .then(found => {
+          if (!msg.isConnected) return;
+          msg.remove();
+          if (route === "back") found.reverse();
+          found.forEach(c => addCamera(box, c.cctvname, c.cctvurl));
+        })
+        .catch(e => { msg.textContent = "불러오기 실패: " + e.message; });
+    };
+    (route === "back" ? [addHighway, addLocal] : [addLocal, addHighway]).forEach(f => f());
+    window.scrollTo(0, 0);
+  }
 
-    if (!cams.some(c => c.its)) return;
-    const highway = addRoad("경부고속도로");
-    const msg = el("p");
-    highway.append(msg);
-    if (!getKey()) {
-      msg.textContent = "주소 끝에 #key=인증키 를 붙여 열면 고속도로 영상이 나옵니다.";
-      return;
+  // 동탄 기준 어제·오늘 날씨
+  function describe(code) {
+    if (code === 0) return "☀️ 맑음";
+    if (code <= 2) return "🌤️ 구름 조금";
+    if (code === 3) return "☁️ 흐림";
+    if (code <= 48) return "🌫️ 안개";
+    if (code <= 67 || (code >= 80 && code <= 82)) return "🌧️ 비";
+    if (code <= 77 || code === 85 || code === 86) return "❄️ 눈";
+    return "⛈️ 뇌우";
+  }
+
+  async function showWeather() {
+    const box = document.getElementById("weather");
+    try {
+      const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=37.20&longitude=127.07" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
+        "&timezone=Asia%2FSeoul&past_days=1&forecast_days=1");
+      if (!res.ok) throw new Error(res.status);
+      const d = (await res.json()).daily;
+      const lines = ["어제", "오늘"].map((day, i) => el("div", "",
+        `${day} ${describe(d.weather_code[i])} · 최저 ${Math.round(d.temperature_2m_min[i])}° / 최고 ${Math.round(d.temperature_2m_max[i])}°`));
+      box.replaceChildren(...lines);
+    } catch {
+      box.textContent = "날씨를 불러오지 못했습니다.";
     }
-    msg.textContent = "불러오는 중...";
-    findItsCameras()
-      .then(found => {
-        if (!msg.isConnected) return;
-        msg.remove();
-        found.forEach(c => addCamera(highway, c.cctvname, c.cctvurl));
-      })
-      .catch(e => { msg.textContent = "불러오기 실패: " + e.message; });
   }
 
   function play(video, url) {
@@ -184,6 +223,7 @@
   document.querySelectorAll("nav button").forEach(
     b => b.onclick = () => show(b.dataset.route));
   show("go");
+  showWeather();
 </script>
 </body>
 </html>
