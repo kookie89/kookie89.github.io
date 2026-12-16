@@ -37,7 +37,7 @@
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-3/index.m3u8" },
     { name: "신리IC사거리 (동)",
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-4/index.m3u8" }
-  , { name: "경부고속도로 진위천교", its: "진위천" }
+  , { name: "경부고속도로 진위천교 ~ 안성JC", its: true }
   ], back: [] };
 
   const KEY = "itsApiKey";
@@ -48,16 +48,23 @@
     try { return localStorage.getItem(KEY); } catch { return null; }
   };
 
-  async function findItsUrl(keyword) {
+  // 경부선 카메라 중 진위천교 ~ 안성JC 구간만 북쪽부터 골라낸다
+  function pickRange(items) {
+    const road = items.filter(c => c.cctvname.includes("경부선"))
+      .sort((a, b) => b.coordy - a.coordy);
+    const from = road.findIndex(c => c.cctvname.includes("진위천"));
+    const to = road.findIndex(c => /안성\s*(JC|분기점)/i.test(c.cctvname));
+    if (from < 0 || to < 0) throw new Error("구간 끝을 찾지 못했습니다. 검색된 카메라: " +
+      road.map(c => c.cctvname).join(", "));
+    return road.slice(Math.min(from, to), Math.max(from, to) + 1);
+  }
+
+  async function findItsCameras() {
     const q = new URLSearchParams({ apiKey: getKey(), type: "ex", cctvType: "4",
-      minX: "126.95", maxX: "127.20", minY: "37.00", maxY: "37.20", getType: "json" });
+      minX: "126.95", maxX: "127.25", minY: "36.90", maxY: "37.25", getType: "json" });
     const res = await fetch("https://openapi.its.go.kr:9443/cctvInfo?" + q);
     const data = (await res.json()).response.data;
-    const items = [].concat(data || []);
-    const hit = items.find(c => c.cctvname.includes(keyword));
-    if (!hit) throw new Error("이름을 찾지 못했습니다. 검색된 카메라: " +
-      items.map(c => c.cctvname).join(", "));
-    return hit.cctvurl;
+    return pickRange([].concat(data || []));
   }
 
   const list = document.getElementById("list");
@@ -89,10 +96,32 @@
       msg.textContent = "아래 버튼으로 ITS 인증키를 입력하면 영상이 나옵니다.";
       continue;
     }
-    findItsUrl(cam.its)
-      .then(url => { if (video.isConnected) play(video, url); })
+    video.remove();
+    msg.textContent = "불러오는 중...";
+    findItsCameras()
+      .then(found => {
+        if (!msg.isConnected) return;
+        const box = document.createElement("div");
+        msg.replaceWith(box);
+        for (const c of found) addHighway(box, c);
+      })
       .catch(e => { msg.textContent = "불러오기 실패: " + e.message; });
     }
+  }
+
+  // 고속도로 영상은 화면에 보일 때 불러온다 (데이터 절약)
+  function addHighway(box, c) {
+    const title = document.createElement("h2");
+    title.textContent = c.cctvname;
+    const video = document.createElement("video");
+    Object.assign(video, { controls: true, muted: true, autoplay: true, playsInline: true });
+    box.append(title, video);
+    const watcher = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      watcher.disconnect();
+      play(video, c.cctvurl);
+    });
+    watcher.observe(video);
   }
 
   function play(video, url) {
