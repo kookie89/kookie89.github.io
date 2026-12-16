@@ -22,7 +22,8 @@
   <h1>교통 CCTV</h1>
   <nav><button data-route="go">출근</button><button data-route="back">퇴근</button></nav>
   <div id="list"></div>
-  <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a></small></p>
+  <p><button id="key">ITS 인증키 입력</button></p>
+  <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a>, <a href="https://www.its.go.kr">국가교통정보센터</a></small></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <script>
@@ -36,7 +37,23 @@
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-3/index.m3u8" },
     { name: "신리IC사거리 (동)",
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-4/index.m3u8" }
+  , { name: "경부고속도로 진위천교", its: "진위천" }
   ], back: [] };
+
+  const KEY = "itsApiKey";
+  const getKey = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+
+  async function findItsUrl(keyword) {
+    const q = new URLSearchParams({ apiKey: getKey(), type: "ex", cctvType: "4",
+      minX: "126.95", maxX: "127.20", minY: "37.00", maxY: "37.20", getType: "json" });
+    const res = await fetch("https://openapi.its.go.kr:9443/cctvInfo?" + q);
+    const data = (await res.json()).response.data;
+    const items = [].concat(data || []);
+    const hit = items.find(c => c.cctvname.includes(keyword));
+    if (!hit) throw new Error("이름을 찾지 못했습니다. 검색된 카메라: " +
+      items.map(c => c.cctvname).join(", "));
+    return hit.cctvurl;
+  }
 
   const list = document.getElementById("list");
   let players = [];
@@ -46,7 +63,7 @@
     players = [];
     list.querySelectorAll("video").forEach(v => { v.removeAttribute("src"); v.load(); });
     list.textContent = routes[route].length ? "" : "아직 등록된 카메라가 없습니다.";
-    document.querySelectorAll("button").forEach(
+    document.querySelectorAll("nav button").forEach(
       b => b.classList.toggle("on", b.dataset.route === route));
 
     for (const cam of routes[route]) {
@@ -59,18 +76,40 @@
     video.playsInline = true;
     list.append(title, video);
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = cam.url;
-    } else if (window.Hls && Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(cam.url);
-      hls.attachMedia(video);
-      players.push(hls);
+    if (!cam.its) { play(video, cam.url); continue; }
+
+    const msg = document.createElement("p");
+    list.append(msg);
+    if (!getKey()) {
+      msg.textContent = "아래 버튼으로 ITS 인증키를 입력하면 영상이 나옵니다.";
+      continue;
     }
+    findItsUrl(cam.its)
+      .then(url => { if (video.isConnected) play(video, url); })
+      .catch(e => { msg.textContent = "불러오기 실패: " + e.message; });
     }
   }
 
-  document.querySelectorAll("button").forEach(
+  function play(video, url) {
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = url;
+    } else if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      players.push(hls);
+    }
+  }
+
+  document.getElementById("key").onclick = () => {
+    const value = prompt("ITS 인증키 (이 기기에만 저장됩니다)");
+    if (!value) return;
+    try { localStorage.setItem(KEY, value.trim()); }
+    catch { alert("저장할 수 없습니다. 개인정보 보호 모드인지 확인하세요."); return; }
+    show("go");
+  };
+
+  document.querySelectorAll("nav button").forEach(
     b => b.onclick = () => show(b.dataset.route));
   show("go");
 </script>
