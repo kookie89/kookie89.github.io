@@ -194,12 +194,21 @@
     const box = document.getElementById("weather");
     try {
       const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=37.20&longitude=127.07" +
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum" +
         "&timezone=Asia%2FSeoul&past_days=1&forecast_days=1");
       if (!res.ok) throw new Error(res.status);
       const d = (await res.json()).daily;
-      const lines = ["어제", "오늘"].map((day, i) => el("div", "",
-        `${day} ${describe(d.weather_code[i])} · 최저 ${Math.round(d.temperature_2m_min[i])}° / 최고 ${Math.round(d.temperature_2m_max[i])}°`));
+      // 날짜 → 온도(최저/최고) → 날씨 → (강수량·적설량)
+      const lines = d.time.map((date, i) => {
+        const [y, m, dd] = date.split("-").map(Number);
+        const week = "일월화수목금토"[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
+        const sky = describe(d.weather_code[i]);
+        let amount = "";
+        if (sky.endsWith("눈")) amount = ` (적설량 ${d.snowfall_sum[i]}cm)`;
+        else if (sky.endsWith("비") || sky.endsWith("뇌우")) amount = ` (강수량 ${d.precipitation_sum[i]}mm)`;
+        return el("div", "",
+          `${y}년 ${m}월 ${dd}일 ${week}요일 ${Math.round(d.temperature_2m_min[i])}° / ${Math.round(d.temperature_2m_max[i])}° ${sky}${amount}`);
+      });
       box.replaceChildren(...lines);
     } catch {
       box.textContent = "날씨를 불러오지 못했습니다.";
