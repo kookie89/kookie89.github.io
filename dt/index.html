@@ -11,29 +11,45 @@
     h2 { font-size:1rem; margin:20px 0 8px; }
     video { width:100%; aspect-ratio:16/9; background:black; border-radius:12px; }
     a { color:#93c5fd; }
+    nav { display:flex; gap:8px; }
+    button { flex:1; padding:12px; border:0; border-radius:8px; font-size:1rem;
+             background:#334155; color:white; }
+    button.on { background:#2563eb; }
   </style>
 </head>
 <body>
 <main>
   <h1>교통 CCTV</h1>
+  <nav><button data-route="go">출근</button><button data-route="back">퇴근</button></nav>
   <div id="list"></div>
   <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a></small></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <script>
   // 카메라를 추가하려면 아래 목록에 한 줄씩 넣습니다.
-  const cameras = [
-    { name: "도로교통연구원사거리 (에듀하이아파트 2402동 방면)",
+  const routes = { go: [
+    { name: "도로교통연구원사거리 (동)",
       url: "https://its-cctv2.hscity.go.kr:9445/play/hls/SCTV0190-4/index.m3u8" },
-    { name: "카메라 SCTV0190-3",
+    { name: "도로교통연구원사거리 (남)",
       url: "https://its-cctv2.hscity.go.kr:9445/play/hls/SCTV0190-3/index.m3u8" },
-    { name: "카메라 SCTV0071-3",
+    { name: "신리IC사거리 (북)",
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-3/index.m3u8" },
-    { name: "카메라 SCTV0071-4",
+    { name: "신리IC사거리 (동)",
       url: "https://its-cctv1.hscity.go.kr:9444/play/hls/SCTV0071-4/index.m3u8" }
-  ];
+  ], back: [] };
 
-  for (const cam of cameras) {
+  const list = document.getElementById("list");
+  let players = [];
+
+  function show(route) {
+    players.forEach(h => h.destroy());
+    players = [];
+    list.querySelectorAll("video").forEach(v => { v.removeAttribute("src"); v.load(); });
+    list.textContent = routes[route].length ? "" : "아직 등록된 카메라가 없습니다.";
+    document.querySelectorAll("button").forEach(
+      b => b.classList.toggle("on", b.dataset.route === route));
+
+    for (const cam of routes[route]) {
     const title = document.createElement("h2");
     title.textContent = cam.name;
     const video = document.createElement("video");
@@ -41,7 +57,7 @@
     video.muted = true;
     video.autoplay = true;
     video.playsInline = true;
-    document.getElementById("list").append(title, video);
+    list.append(title, video);
 
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = cam.url;
@@ -49,8 +65,14 @@
       const hls = new Hls();
       hls.loadSource(cam.url);
       hls.attachMedia(video);
+      players.push(hls);
+    }
     }
   }
+
+  document.querySelectorAll("button").forEach(
+    b => b.onclick = () => show(b.dataset.route));
+  show("go");
 </script>
 </body>
 </html>
