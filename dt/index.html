@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>교통 CCTV</title>
+  <style>
+    body { margin:0; background:#0f172a; color:white; font-family:sans-serif; }
+    main { max-width:640px; margin:auto; padding:16px; }
+    h1 { font-size:1.3rem; }
+    h2 { font-size:1rem; margin:20px 0 8px; }
+    video { width:100%; aspect-ratio:16/9; background:black; border-radius:12px; }
+    a { color:#93c5fd; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>교통 CCTV</h1>
+  <div id="list"></div>
+  <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a></small></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+  // 카메라를 추가하려면 아래 목록에 한 줄씩 넣습니다.
+  const cameras = [
+    { name: "도로교통연구원사거리 (에듀하이아파트 2402동 방면)",
+      url: "https://its-cctv2.hscity.go.kr:9445/play/hls/SCTV0190-4/index.m3u8" }
+  ];
+
+  for (const cam of cameras) {
+    const title = document.createElement("h2");
+    title.textContent = cam.name;
+    const video = document.createElement("video");
+    video.controls = true;
+    video.muted = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    document.getElementById("list").append(title, video);
+
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = cam.url;
+    } else if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(cam.url);
+      hls.attachMedia(video);
+    }
+  }
+</script>
+</body>
+</html>
