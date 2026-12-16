@@ -5,16 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>교통 CCTV</title>
   <style>
+    * { box-sizing:border-box; }
     body { margin:0; background:#0f172a; color:white; font-family:sans-serif; }
-    main { max-width:640px; margin:auto; padding:16px; }
+    main { max-width:1600px; margin:auto; padding:12px; }
     h1 { font-size:1.3rem; }
-    h2 { font-size:1rem; margin:20px 0 8px; }
-    video { width:100%; height:auto; aspect-ratio:auto 16/9; background:black; border-radius:12px; }
+    h2 { font-size:.85rem; font-weight:normal; margin:0 0 4px; color:#cbd5e1; }
     a { color:#93c5fd; }
-    nav { display:flex; gap:8px; }
+    nav { display:flex; gap:8px; max-width:640px; margin:0 auto 12px; }
     button { flex:1; padding:12px; border:0; border-radius:8px; font-size:1rem;
              background:#334155; color:white; }
     button.on { background:#2563eb; }
+    .road { display:grid; grid-template-columns:36px minmax(0,1fr);
+            border:1px solid #475569; margin-top:-1px; }
+    .road-name { display:flex; flex-direction:column; justify-content:center;
+                 align-items:center; line-height:1.5; font-weight:bold;
+                 background:#1e293b; border-right:1px solid #475569; }
+    .cams { display:grid; gap:8px; padding:6px;
+            grid-template-columns:repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+    .cams p { grid-column:1 / -1; margin:8px; overflow-wrap:anywhere; }
+    video { display:block; width:100%; height:auto; aspect-ratio:auto 16/9;
+            background:black; border-radius:6px; }
   </style>
 </head>
 <body>
@@ -68,60 +78,74 @@
 
   const list = document.getElementById("list");
   let players = [];
+  let watchers = [];
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  // 왼쪽에 도로 이름(세로), 오른쪽에 영상이 들어가는 한 칸
+  function addRoad(name) {
+    const row = el("section", "road");
+    const label = el("div", "road-name");
+    for (const ch of name) label.append(el("span", "", ch));
+    const box = el("div", "cams");
+    row.append(label, box);
+    list.append(row);
+    return box;
+  }
+
+  // 화면에 보이는 영상만 불러온다 (데이터 절약)
+  function addCamera(box, name, url) {
+    const cell = el("div");
+    const video = el("video");
+    Object.assign(video, { controls: true, muted: true, autoplay: true, playsInline: true });
+    cell.append(el("h2", "", name), video);
+    box.append(cell);
+    const watcher = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      watcher.disconnect();
+      play(video, url);
+    });
+    watcher.observe(video);
+    watchers.push(watcher);
+  }
 
   function show(route) {
+    watchers.forEach(w => w.disconnect());
     players.forEach(h => h.destroy());
+    watchers = [];
     players = [];
     list.querySelectorAll("video").forEach(v => { v.removeAttribute("src"); v.load(); });
-    list.textContent = routes[route].length ? "" : "아직 등록된 카메라가 없습니다.";
+    list.textContent = "";
     document.querySelectorAll("nav button").forEach(
       b => b.classList.toggle("on", b.dataset.route === route));
 
-    for (const cam of routes[route]) {
-    const title = document.createElement("h2");
-    title.textContent = cam.name;
-    const video = document.createElement("video");
-    video.controls = true;
-    video.muted = true;
-    video.autoplay = true;
-    video.playsInline = true;
-    if (cam.its) list.append(video);
-    else list.append(title, video);
+    const cams = routes[route];
+    if (!cams.length) { list.textContent = "아직 등록된 카메라가 없습니다."; return; }
 
-    if (!cam.its) { play(video, cam.url); continue; }
+    const local = addRoad("동탄순환대로");
+    cams.filter(c => !c.its).forEach(c => addCamera(local, c.name, c.url));
 
-    const msg = document.createElement("p");
-    list.append(msg);
+    if (!cams.some(c => c.its)) return;
+    const highway = addRoad("경부고속도로");
+    const msg = el("p");
+    highway.append(msg);
     if (!getKey()) {
       msg.textContent = "주소 끝에 #key=인증키 를 붙여 열면 고속도로 영상이 나옵니다.";
-      continue;
+      return;
     }
-    video.remove();
     msg.textContent = "불러오는 중...";
     findItsCameras()
       .then(found => {
         if (!msg.isConnected) return;
-        const box = document.createElement("div");
-        msg.replaceWith(box);
-        for (const c of found) addHighway(box, c);
+        msg.remove();
+        found.forEach(c => addCamera(highway, c.cctvname, c.cctvurl));
       })
       .catch(e => { msg.textContent = "불러오기 실패: " + e.message; });
-    }
-  }
-
-  // 고속도로 영상은 화면에 보일 때 불러온다 (데이터 절약)
-  function addHighway(box, c) {
-    const title = document.createElement("h2");
-    title.textContent = c.cctvname;
-    const video = document.createElement("video");
-    Object.assign(video, { controls: true, muted: true, autoplay: true, playsInline: true });
-    box.append(title, video);
-    const watcher = new IntersectionObserver(entries => {
-      if (!entries.some(e => e.isIntersecting)) return;
-      watcher.disconnect();
-      play(video, c.cctvurl);
-    });
-    watcher.observe(video);
   }
 
   function play(video, url) {
