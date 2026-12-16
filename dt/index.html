@@ -41,7 +41,12 @@
   ], back: [] };
 
   const KEY = "itsApiKey";
-  const getKey = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  // 주소 끝의 #key=... 는 서버(GitHub)로 전송되지 않습니다.
+  const getKey = () => {
+    const fromUrl = new URLSearchParams(location.hash.slice(1)).get("key");
+    if (fromUrl) return fromUrl;
+    try { return localStorage.getItem(KEY); } catch { return null; }
+  };
 
   async function findItsUrl(keyword) {
     const q = new URLSearchParams({ apiKey: getKey(), type: "ex", cctvType: "4",
