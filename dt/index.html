@@ -3,28 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
   <title>교통 CCTV</title>
   <style>
     * { box-sizing:border-box; }
-    body { margin:0; background:#0f172a; color:white; font-family:sans-serif; }
+    body { margin:0; background:#000000; color:#e5e5ea; font-family:sans-serif; }
     main { max-width:1600px; margin:auto; padding:12px; }
     h1 { font-size:1.3rem; }
-    h2 { font-size:.85rem; font-weight:normal; margin:0 0 4px; color:#cbd5e1; }
-    a { color:#93c5fd; }
+    h2 { font-size:.85rem; font-weight:normal; margin:0 0 4px; color:#aeaeb2; }
+    a { color:#6ea8fe; }
     nav { display:flex; gap:8px; max-width:640px; margin:0 auto 12px; }
     button { flex:1; padding:12px; border:0; border-radius:8px; font-size:1rem;
-             background:#334155; color:white; }
-    button.on { background:#2563eb; }
+             background:#1c1c1e; color:#8e8e93; }
+    button.on { background:#1d4ed8; color:#ffffff; }
     .road { display:grid; grid-template-columns:36px minmax(0,1fr);
-            border:1px solid #475569; margin-top:-1px; }
-    .road-name { display:flex; flex-direction:column; justify-content:center;
-                 align-items:center; line-height:1.5; font-weight:bold;
-                 background:#1e293b; border-right:1px solid #475569; }
+            border:1px solid #2c2c2e; margin-top:-1px; }
+    .road-name { background:#1c1c1e; border-right:1px solid #2c2c2e; }
+    .road-name div { position:sticky; top:calc(50vh - 5em); padding:8px 0;
+                     display:flex; flex-direction:column; align-items:center;
+                     line-height:1.5; font-weight:bold; }
     .cams { display:grid; gap:8px; padding:6px;
             grid-template-columns:repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
     .cams p { grid-column:1 / -1; margin:8px; overflow-wrap:anywhere; }
     video { display:block; width:100%; height:auto; aspect-ratio:auto 16/9;
-            background:black; border-radius:6px; }
+            background:#111113; border-radius:6px; }
   </style>
 </head>
 <body>
@@ -91,24 +94,40 @@
   function addRoad(name) {
     const row = el("section", "road");
     const label = el("div", "road-name");
-    for (const ch of name) label.append(el("span", "", ch));
+    const text = el("div");
+    for (const ch of name) text.append(el("span", "", ch));
+    label.append(text);
     const box = el("div", "cams");
     row.append(label, box);
     list.append(row);
     return box;
   }
 
-  // 화면에 보이는 영상만 불러온다 (데이터 절약)
+  // 화면에 보이는 영상만 연결하고, 벗어나면 끊는다
   function addCamera(box, name, url) {
     const cell = el("div");
     const video = el("video");
     Object.assign(video, { controls: true, muted: true, autoplay: true, playsInline: true });
     cell.append(el("h2", "", name), video);
     box.append(cell);
+    let connected = false;
+    let hls = null;
     const watcher = new IntersectionObserver(entries => {
-      if (!entries.some(e => e.isIntersecting)) return;
-      watcher.disconnect();
-      play(video, url);
+      const visible = entries[entries.length - 1].isIntersecting;
+      if (visible === connected || video.webkitDisplayingFullscreen) return;
+      connected = visible;
+      if (visible) {
+        hls = play(video, url);
+        return;
+      }
+      video.pause();
+      if (hls) {
+        players = players.filter(h => h !== hls);
+        hls.destroy();
+        hls = null;
+      }
+      video.removeAttribute("src");
+      video.load();
     });
     watcher.observe(video);
     watchers.push(watcher);
@@ -151,11 +170,13 @@
   function play(video, url) {
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url;
+      return null;
     } else if (window.Hls && Hls.isSupported()) {
       const hls = new Hls();
       hls.loadSource(url);
       hls.attachMedia(video);
       players.push(hls);
+      return hls;
     }
   }
 
