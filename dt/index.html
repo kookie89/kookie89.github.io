@@ -22,7 +22,6 @@
   <h1>교통 CCTV</h1>
   <nav><button data-route="go">출근</button><button data-route="back">퇴근</button></nav>
   <div id="list"></div>
-  <p><button id="key">ITS 인증키 입력</button></p>
   <p><small>영상 출처: <a href="https://its.hscity.go.kr/trns/traffic">화성시 교통정보센터</a>, <a href="https://www.its.go.kr">국가교통정보센터</a></small></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
@@ -86,14 +85,15 @@
     video.muted = true;
     video.autoplay = true;
     video.playsInline = true;
-    list.append(title, video);
+    if (cam.its) list.append(video);
+    else list.append(title, video);
 
     if (!cam.its) { play(video, cam.url); continue; }
 
     const msg = document.createElement("p");
     list.append(msg);
     if (!getKey()) {
-      msg.textContent = "아래 버튼으로 ITS 인증키를 입력하면 영상이 나옵니다.";
+      msg.textContent = "주소 끝에 #key=인증키 를 붙여 열면 고속도로 영상이 나옵니다.";
       continue;
     }
     video.remove();
@@ -135,13 +135,6 @@
     }
   }
 
-  document.getElementById("key").onclick = () => {
-    const value = prompt("ITS 인증키 (이 기기에만 저장됩니다)");
-    if (!value) return;
-    try { localStorage.setItem(KEY, value.trim()); }
-    catch { alert("저장할 수 없습니다. 개인정보 보호 모드인지 확인하세요."); return; }
-    show("go");
-  };
 
   document.querySelectorAll("nav button").forEach(
     b => b.onclick = () => show(b.dataset.route));
